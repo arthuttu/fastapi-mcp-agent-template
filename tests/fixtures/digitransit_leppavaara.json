@@ -1,0 +1,75 @@
+{
+  "data": {
+    "stop": {
+      "gtfsId": "HSL:2112402",
+      "name": "Leppävaaran asema",
+      "stoptimesWithoutPatterns": [
+        {
+          "arrivalDelay": -37,
+          "departureDelay": 0,
+          "headsign": "Itäkeskus (M) via Pitäjänmäki",
+          "realtime": true,
+          "realtimeArrival": 46103,
+          "realtimeDeparture": 46200,
+          "realtimeState": "UPDATED",
+          "scheduledArrival": 46140,
+          "scheduledDeparture": 46200,
+          "serviceDay": 1797199200,
+          "trip": {"route": {"longName": "Itäkeskus (M)-Keilaniemi (M)", "mode": "TRAM", "shortName": "15"}}
+        },
+        {
+          "arrivalDelay": -13,
+          "departureDelay": 13,
+          "headsign": "Itäkeskus (M) via Pitäjänmäki",
+          "realtime": true,
+          "realtimeArrival": 46607,
+          "realtimeDeparture": 46693,
+          "realtimeState": "UPDATED",
+          "scheduledArrival": 46620,
+          "scheduledDeparture": 46680,
+          "serviceDay": 1797199200,
+          "trip": {"route": {"longName": "Itäkeskus (M)-Keilaniemi (M)", "mode": "TRAM", "shortName": "15"}}
+        },
+        {
+          "arrivalDelay": 0,
+          "departureDelay": 0,
+          "headsign": "Itäkeskus (M) via Pitäjänmäki",
+          "realtime": true,
+          "realtimeArrival": 47040,
+          "realtimeDeparture": 47100,
+          "realtimeState": "UPDATED",
+          "scheduledArrival": 47040,
+          "scheduledDeparture": 47100,
+          "serviceDay": 1797199200,
+          "trip": {"route": {"longName": "Itäkeskus (M)-Keilaniemi (M)", "mode": "TRAM", "shortName": "15"}}
+        },
+        {
+          "arrivalDelay": 0,
+          "departureDelay": 0,
+          "headsign": "Itäkeskus (M) via Pitäjänmäki",
+          "realtime": true,
+          "realtimeArrival": 47520,
+          "realtimeDeparture": 47580,
+          "realtimeState": "UPDATED",
+          "scheduledArrival": 47520,
+          "scheduledDeparture": 47580,
+          "serviceDay": 1797199200,
+          "trip": {"route": {"longName": "Itäkeskus (M)-Keilaniemi (M)", "mode": "TRAM", "shortName": "15"}}
+        },
+        {
+          "arrivalDelay": 0,
+          "departureDelay": 0,
+          "headsign": "Itäkeskus (M) via Pitäjänmäki",
+          "realtime": false,
+          "realtimeArrival": 47940,
+          "realtimeDeparture": 48000,
+          "realtimeState": "SCHEDULED",
+          "scheduledArrival": 47940,
+          "scheduledDeparture": 48000,
+          "serviceDay": 1797199200,
+          "trip": {"route": {"longName": "Itäkeskus (M)-Keilaniemi (M)", "mode": "TRAM", "shortName": "15"}}
+        }
+      ]
+    }
+  }
+}

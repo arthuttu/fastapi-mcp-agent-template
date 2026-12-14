@@ -1,0 +1,40 @@
+.PHONY: help sync test coverage lint format format-check typecheck check build run-departures run-weather clean
+
+help: ## Show available targets
+	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
+
+sync: ## Install dependencies
+	uv sync
+
+test: ## Run tests
+	uv run pytest
+
+coverage: ## Run tests with coverage report
+	uv run pytest --cov=commute --cov-report=term-missing
+
+lint: ## Lint with ruff
+	uv run ruff check src tests
+
+format: ## Format with ruff
+	uv run ruff format src tests
+
+format-check: ## Check formatting without changing files
+	uv run ruff format --check src tests
+
+typecheck: ## Type-check with ty
+	uv run ty check src tests
+
+check: lint format-check typecheck test ## Run all non-mutating checks
+
+build: ## Build the sdist and wheel
+	uv build
+
+run-departures: ## Print live departures (needs DIGITRANSIT_API_KEY)
+	uv run python -m commute.clients.digitransit
+
+run-weather: ## Print current weather for the default location
+	uv run python -m commute.clients.weather
+
+clean: ## Remove caches and build output
+	rm -rf .pytest_cache .ruff_cache .ty_cache dist .coverage htmlcov
+	find src tests -name __pycache__ -type d -prune -exec rm -rf {} +
