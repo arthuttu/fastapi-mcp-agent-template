@@ -4,20 +4,22 @@ import json
 import os
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Final
 
 import httpx
 import pytest
 import pytest_asyncio
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from tenacity import stop_after_attempt
 
 from commute.clients.upstream import request_json
+from commute.db.db import create_db_and_tables, create_engine, create_session_factory
 
 # commute.config builds Settings() at import time, and digitransit_api_key is required.
 # setdefault keeps a real key from the environment or .env if one is present.
 os.environ.setdefault("DIGITRANSIT_API_KEY", "test-key")
 
-FIXTURES_DIR = Path(__file__).parent / "fixtures"
+FIXTURES_DIR: Final[Path] = Path(__file__).parent / "fixtures"
 
 
 def _load_json(name: str) -> dict[str, Any]:
@@ -62,3 +64,20 @@ def limit_attempts_impl(monkeypatch: pytest.MonkeyPatch) -> Callable[[int], None
         monkeypatch.setattr(request_json.retry, "stop", stop_after_attempt(attempts))
 
     return _limit
+
+MEMORY_URL: Final[str] = "sqlite+aiosqlite:///:memory:"
+
+@pytest_asyncio.fixture(name="engine")
+async def engine_impl() -> AsyncIterator[AsyncEngine]:
+    """Create and return an in-memory database engine for the test."""
+    db_engine = create_engine(MEMORY_URL)
+    await create_db_and_tables(db_engine)
+    yield db_engine
+    await db_engine.dispose()
+
+@pytest_asyncio.fixture(name="session")
+async def session_impl(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
+    """Create and return a session for the test."""
+    factory = create_session_factory(engine)
+    async with factory() as session:
+        yield session

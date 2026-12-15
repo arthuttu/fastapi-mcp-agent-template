@@ -6,8 +6,8 @@ import pytest
 import respx
 
 from commute.clients.weather import URL, fetch_weather
+from commute.domain.models import Weather
 from commute.errors import UpstreamBadResponse
-from commute.models import Weather
 
 
 def _response_with(base: dict[str, Any], **current_overrides: Any) -> dict[str, Any]:

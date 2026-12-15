@@ -9,8 +9,8 @@ import httpx
 
 from commute.clients.upstream import request_json
 from commute.config import settings
+from commute.domain.models import Departure
 from commute.errors import StopNotFound, UpstreamBadResponse
-from commute.models import Departure
 
 URL: Final[str] = "https://api.digitransit.fi/routing/v2/finland/gtfs/v1"
 SERVICE: Final[str] = "Digitransit"

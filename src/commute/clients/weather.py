@@ -6,8 +6,8 @@ from typing import Final
 import httpx
 
 from commute.clients.upstream import request_json
+from commute.domain.models import Weather
 from commute.errors import UpstreamBadResponse
-from commute.models import Weather
 
 URL: Final[str] = "https://api.open-meteo.com/v1/forecast"
 SERVICE: Final[str] = "Open-Meteo"
