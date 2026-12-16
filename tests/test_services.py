@@ -94,4 +94,4 @@ async def test_briefing_propagates_upstream_error(session, home, monkeypatch) ->
     )  # a Weather instance
     async with httpx.AsyncClient() as client:
         with pytest.raises(UpstreamUnavailable):
-            await services.get_briefing(session, client, home)
+            await services.get_briefing(session, client, client, home)

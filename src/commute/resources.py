@@ -8,6 +8,8 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from commute.clients.digitransit import create_digitransit_client
+from commute.clients.weather import create_weather_client
 from commute.db.db import create_db_and_tables, create_engine, create_session_factory
 
 
@@ -17,7 +19,10 @@ class AppResources:
 
     engine: AsyncEngine
     session_factory: async_sessionmaker[AsyncSession]
-    http_client: httpx.AsyncClient
+    # Digitransit requires the subscription key header, so it gets its own client.
+    digitransit_client: httpx.AsyncClient
+    # Open-Meteo is keyless. Keeping its client separate stops the key leaking to it.
+    weather_client: httpx.AsyncClient
 
 
 @asynccontextmanager
@@ -28,11 +33,13 @@ async def open_resources(database_url: str) -> AsyncGenerator[AppResources]:
         # Registered first, so it runs last: the client closes before the engine.
         stack.push_async_callback(engine.dispose)
         await create_db_and_tables(engine)
-        client = await stack.enter_async_context(
-            httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0))
+        digitransit_client = await stack.enter_async_context(
+            create_digitransit_client()
         )
+        weather_client = await stack.enter_async_context(create_weather_client())
         yield AppResources(
             engine=engine,
             session_factory=create_session_factory(engine),
-            http_client=client,
+            digitransit_client=digitransit_client,
+            weather_client=weather_client,
         )

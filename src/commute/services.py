@@ -50,23 +50,26 @@ async def delete_location(session: AsyncSession, alias: str) -> None:
 
 
 async def get_departures(
-    session: AsyncSession, client: AsyncClient, alias: str, count: int = 5
+    session: AsyncSession, digitransit_client: AsyncClient, alias: str, count: int = 5
 ) -> list[Departure]:
     """Get the next departures from a saved location's stop."""
     location = await _require_location(session, alias)
-    return await fetch_departures(client, location.stop_id, count)
+    return await fetch_departures(digitransit_client, location.stop_id, count)
 
 
 async def get_weather(
-    session: AsyncSession, client: AsyncClient, alias: str
+    session: AsyncSession, weather_client: AsyncClient, alias: str
 ) -> Weather:
     """Get the current weather at a saved location."""
     location = await _require_location(session, alias)
-    return await fetch_weather(client, location.lat, location.lon)
+    return await fetch_weather(weather_client, location.lat, location.lon)
 
 
 async def get_briefing(
-    session: AsyncSession, client: AsyncClient, alias: str
+    session: AsyncSession,
+    digitransit_client: AsyncClient,
+    weather_client: AsyncClient,
+    alias: str,
 ) -> Briefing:
     """Get a briefing for a saved location, including departures and weather."""
     location = await _require_location(session, alias)
@@ -75,8 +78,8 @@ async def get_briefing(
     # if one fails, the other is not cancelled but both tasks are short lived httpx calls with timeouts,
     # so we don't need to worry about resource leaks.
     departures, weather = await asyncio.gather(
-        fetch_departures(client, location.stop_id),
-        fetch_weather(client, location.lat, location.lon),
+        fetch_departures(digitransit_client, location.stop_id),
+        fetch_weather(weather_client, location.lat, location.lon),
     )
     return Briefing(
         alias=alias,

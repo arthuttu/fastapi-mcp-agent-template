@@ -9,8 +9,12 @@ from unittest.mock import ANY, AsyncMock
 import httpx
 import pytest
 import pytest_asyncio
+import respx
 
 from commute import services
+from commute.clients.digitransit import URL as DIGITRANSIT_URL
+from commute.clients.weather import URL as OPEN_METEO_URL
+from commute.config import settings
 from commute.domain.models import Weather
 from commute.errors import StopNotFound, UpstreamUnavailable
 from commute.main import create_app
@@ -285,6 +289,43 @@ async def test_briefing_upstream_failure_returns_502(
     monkeypatch.setattr(services, "fetch_weather", AsyncMock(return_value=WEATHER))
     resp = await client.get(BRIEFING_URL + "home")
     assert resp.status_code == HTTPStatus.BAD_GATEWAY
+
+
+@pytest.mark.asyncio
+async def test_departures_send_subscription_key_upstream(
+    client: httpx.AsyncClient,
+    respx_mock: respx.MockRouter,
+    digitransit_response: dict,
+) -> None:
+    """Regression: the app's own Digitransit client must send the key, or the API returns 401."""
+    await client.post(LOCATIONS_URL, json=HOME)
+    route = respx_mock.post(DIGITRANSIT_URL).mock(
+        return_value=httpx.Response(HTTPStatus.OK, json=digitransit_response)
+    )
+
+    resp = await client.get(DEPARTURES_URL + "home")
+
+    assert resp.status_code == HTTPStatus.OK
+    sent = route.calls.last.request.headers["digitransit-subscription-key"]
+    assert sent == settings.digitransit_api_key
+
+
+@pytest.mark.asyncio
+async def test_weather_does_not_send_subscription_key(
+    client: httpx.AsyncClient,
+    respx_mock: respx.MockRouter,
+    open_meteo_response: dict,
+) -> None:
+    """The keyless Open-Meteo client must not leak the Digitransit key."""
+    await client.post(LOCATIONS_URL, json=HOME)
+    route = respx_mock.get(OPEN_METEO_URL).mock(
+        return_value=httpx.Response(HTTPStatus.OK, json=open_meteo_response)
+    )
+
+    resp = await client.get(WEATHER_URL + "home")
+
+    assert resp.status_code == HTTPStatus.OK
+    assert "digitransit-subscription-key" not in route.calls.last.request.headers
 
 
 @pytest.mark.asyncio

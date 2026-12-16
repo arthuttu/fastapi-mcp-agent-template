@@ -15,6 +15,7 @@ from pydantic import Field
 from commute import services
 from commute.api.schemas import LocationResponse
 from commute.domain.models import Departure, Weather
+from commute.errors import UpstreamError
 from commute.resources import AppResources
 from commute.services import LocationNotFound
 
@@ -85,9 +86,9 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
         try:
             async with resources.session_factory() as session:
                 return await services.get_departures(
-                    session, resources.http_client, place_alias, count
+                    session, resources.digitransit_client, place_alias, count
                 )
-        except LocationNotFound as exc:
+        except (LocationNotFound, UpstreamError) as exc:
             # ToolError keeps the message, which lists the valid aliases, visible to the LLM.
             raise ToolError(str(exc)) from exc
 
@@ -106,9 +107,9 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
         try:
             async with resources.session_factory() as session:
                 return await services.get_weather(
-                    session, resources.http_client, place_alias
+                    session, resources.weather_client, place_alias
                 )
-        except LocationNotFound as exc:
+        except (LocationNotFound, UpstreamError) as exc:
             # ToolError keeps the message, which lists the valid aliases, visible to the LLM.
             raise ToolError(str(exc)) from exc
 

@@ -75,7 +75,8 @@ def _parse_weather(body: dict) -> Weather:
         raise UpstreamBadResponse("Unexpected Open-Meteo response shape") from exc
 
 
-def _create_weather_client() -> httpx.AsyncClient:
+def create_weather_client() -> httpx.AsyncClient:
+    """Create the keyless HTTP client for Open-Meteo. Keep it separate from Digitransit."""
     return httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0))
 
 
@@ -93,7 +94,7 @@ async def main() -> None:
     )
     args = parser.parse_args()
 
-    async with _create_weather_client() as client:
+    async with create_weather_client() as client:
         weather = await fetch_weather(client, args.latitude, args.longitude)
         print(weather)
 
