@@ -1,0 +1,88 @@
+"""MCP server exposing the commute tools. Tools call services, never the HTTP routes."""
+
+from collections.abc import AsyncGenerator, Callable
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
+
+from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import Field
+
+from commute import services
+from commute.api.schemas import LocationResponse
+from commute.domain.models import Departure, Weather
+from commute.resources import AppResources
+from commute.services import LocationNotFound
+
+
+def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
+    """Build the MCP server with its tools.
+
+    get_resources is called when the MCP lifespan starts, which happens during FastAPI
+    startup. The caller must make the resources available before then.
+    """
+
+    @asynccontextmanager
+    async def lifespan(_: MCPServer) -> AsyncGenerator[AppResources]:
+        yield get_resources()
+
+    server = MCPServer(
+        "commute",
+        description="Saved commute places, live HSL departures and current weather.",
+        lifespan=lifespan,
+    )
+
+    @server.tool()
+    async def list_saved_places(
+        ctx: Context[AppResources, Any],
+    ) -> list[LocationResponse]:
+        """List the saved places. Each alias can be used with the other tools."""
+        resources = ctx.request_context.lifespan_context
+        async with resources.session_factory() as session:
+            locations = await services.list_locations(session)
+        return [LocationResponse.model_validate(loc) for loc in locations]
+
+    @server.tool()
+    async def get_live_departures(
+        place_alias: str,
+        ctx: Context[AppResources, Any],
+        count: Annotated[int, Field(ge=1, le=21)] = 5,
+    ) -> list[Departure]:
+        """Next departures from a saved place's stop, soonest first.
+
+        place_alias must be a saved alias from list_saved_places. Times are
+        timezone-aware Helsinki time. delay_s is in seconds, negative means early.
+        An unknown alias returns an error that lists the valid aliases.
+        """
+        resources = ctx.request_context.lifespan_context
+        try:
+            async with resources.session_factory() as session:
+                return await services.get_departures(
+                    session, resources.http_client, place_alias, count
+                )
+        except LocationNotFound as exc:
+            # ToolError keeps the message, which lists the valid aliases, visible to the LLM.
+            raise ToolError(str(exc)) from exc
+
+    @server.tool()
+    async def get_commute_weather(
+        place_alias: str, ctx: Context[AppResources, Any]
+    ) -> Weather:
+        """Current weather at a saved place.
+
+        place_alias must be a saved alias from list_saved_places. temp_c is in
+        degrees Celsius, precip_mm in millimetres, wind_ms in metres per second.
+        An unknown alias returns an error that lists the valid aliases.
+        """
+        resources = ctx.request_context.lifespan_context
+        try:
+            async with resources.session_factory() as session:
+                return await services.get_weather(
+                    session, resources.http_client, place_alias
+                )
+        except LocationNotFound as exc:
+            # ToolError keeps the message, which lists the valid aliases, visible to the LLM.
+            raise ToolError(str(exc)) from exc
+
+    return server

@@ -1,4 +1,4 @@
-.PHONY: help sync test coverage lint format format-check typecheck check build run-departures run-weather clean
+.PHONY: help sync test coverage lint format format-check gen-openapi typecheck check build run-departures run-weather clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -20,6 +20,9 @@ format: ## Format with ruff
 
 format-check: ## Check formatting without changing files
 	uv run ruff format --check src tests
+
+gen-openapi: ## Generate OpenAPI spec
+	uv run python src/commute/scripts/export_openapi.py
 
 typecheck: ## Type-check with ty
 	uv run ty check src tests

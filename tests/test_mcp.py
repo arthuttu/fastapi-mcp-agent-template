@@ -1,0 +1,125 @@
+"""MCP endpoint tests. The app runs under uvicorn, and the SDK client connects over HTTP."""
+
+import asyncio
+import socket
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any, Final
+
+import pytest
+import pytest_asyncio
+import uvicorn
+from mcp import Client
+
+from commute import services
+from commute.db.db import create_db_and_tables, create_engine, create_session_factory
+from commute.domain.models import Weather
+from commute.main import create_app
+
+HOME: Final[dict[str, str | float]] = {
+    "alias": "home",
+    "lat": 60.2,
+    "lon": 24.8,
+    "stop_id": "HSL:1",
+}
+WEATHER: Final[Weather] = Weather(
+    temp_c=-5.7, precip_mm=0.0, wind_ms=4.0, description="slight snow"
+)
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@pytest.fixture(name="db_url")
+def db_url_impl(tmp_path: Path) -> str:
+    """File-backed SQLite URL. The server and the test helper must share one database,
+    and an in-memory database is private to each connection."""
+    return f"sqlite+aiosqlite:///{tmp_path / 'mcp_test.db'}"
+
+
+@pytest_asyncio.fixture(name="mcp_url")
+async def mcp_url_impl(
+    db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> AsyncIterator[str]:
+    """Serve the app on a free local port and return the MCP endpoint URL."""
+    # Stub the upstream fetch so tests never reach the network. The real services
+    # still run, so alias lookup and LocationNotFound behave as in production.
+    monkeypatch.setattr(services, "fetch_weather", _fake_weather)
+
+    app = create_app(db_url)
+    port = _free_port()
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    serve_task = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.01)
+    try:
+        yield f"http://127.0.0.1:{port}/mcp"
+    finally:
+        server.should_exit = True
+        await serve_task
+
+
+async def _fake_weather(*_: Any, **__: Any) -> Weather:
+    """Stand-in for fetch_weather. Accepts any arguments, returns fixed weather."""
+    return WEATHER
+
+
+@pytest.mark.asyncio
+async def test_mcp_lists_the_three_tools(mcp_url: str) -> None:
+    async with Client(mcp_url) as client:
+        tools = await client.list_tools()
+    names = sorted(tool.name for tool in tools.tools)
+    assert names == ["get_commute_weather", "get_live_departures", "list_saved_places"]
+
+
+@pytest.mark.asyncio
+async def test_list_saved_places_returns_saved_locations(
+    mcp_url: str, db_url: str
+) -> None:
+    await _save_home(db_url)
+    async with Client(mcp_url) as client:
+        result = await client.call_tool("list_saved_places", {})
+    assert result.is_error is False
+    assert "home" in str(result.structured_content)
+
+
+@pytest.mark.asyncio
+async def test_weather_tool_returns_weather_for_saved_alias(
+    mcp_url: str, db_url: str
+) -> None:
+    await _save_home(db_url)
+    async with Client(mcp_url) as client:
+        result = await client.call_tool("get_commute_weather", {"place_alias": "home"})
+    assert result.is_error is False
+    assert result.structured_content == WEATHER.model_dump()
+
+
+@pytest.mark.asyncio
+async def test_weather_tool_unknown_alias_is_an_error(
+    mcp_url: str, db_url: str
+) -> None:
+    await _save_home(db_url)
+    async with Client(mcp_url) as client:
+        result = await client.call_tool("get_commute_weather", {"place_alias": "work"})
+    assert result.is_error is True
+    assert "home" in str(result.content)
+
+
+async def _save_home(db_url: str) -> None:
+    """Save the HOME location through the services layer, in the shared test database."""
+    engine = create_engine(db_url)
+    await create_db_and_tables(engine)
+    factory = create_session_factory(engine)
+    async with factory() as session:
+        await services.save_location(
+            session,
+            str(HOME["alias"]),
+            float(HOME["lat"]),
+            float(HOME["lon"]),
+            str(HOME["stop_id"]),
+        )
+    await engine.dispose()

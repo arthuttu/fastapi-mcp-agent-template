@@ -30,10 +30,13 @@ class Weather(BaseModel):
         description="Short human-readable conditions, e.g. 'light rain'"
     )
 
+
 class Briefing(BaseModel):
     """Everything someone needs before leaving from a saved place."""
 
     alias: str = Field(description="Alias of the saved place, e.g. 'home'")
-    departures: list[Departure] = Field(description="Next departures from the place's stop")
+    departures: list[Departure] = Field(
+        description="Next departures from the place's stop"
+    )
     weather: Weather = Field(description="Current weather at the place")
     generated_at: AwareDatetime = Field(description="When this briefing was generated")

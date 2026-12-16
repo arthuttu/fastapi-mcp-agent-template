@@ -114,3 +114,18 @@ async def test_bad_request_is_not_retried(
     with pytest.raises(UpstreamBadResponse):
         await fetch_weather(async_client, 999.0, 24.8105)
     assert route.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_second_call_within_ttl_is_served_from_cache(
+    respx_mock: respx.MockRouter,
+    async_client: httpx.AsyncClient,
+    open_meteo_response: dict[str, Any],
+) -> None:
+    route = respx_mock.get(URL).mock(
+        return_value=httpx.Response(HTTPStatus.OK, json=open_meteo_response)
+    )
+    first = await fetch_weather(async_client, 60.2139, 24.8105)
+    second = await fetch_weather(async_client, 60.2139, 24.8105)
+    assert first == second
+    assert route.call_count == 1

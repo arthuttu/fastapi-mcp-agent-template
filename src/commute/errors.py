@@ -1,8 +1,4 @@
-"""Errors raised by the data clients.
-
-Upstream errors describe the external service, not the caller. The API layer
-maps them to 503 or 502, and the MCP layer turns them into readable messages.
-"""
+"""Errors raised by the data clients."""
 
 
 class UpstreamError(Exception):

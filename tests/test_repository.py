@@ -1,4 +1,3 @@
-
 import pytest
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -91,4 +90,5 @@ async def test_get_location_by_alias_returns_location_when_location_exists(
         )
         upsert_location = await upsert(session, new_location)
         location = await get_by_alias(session, "test_location")
+        assert location is not None
         assert location.id == upsert_location.id

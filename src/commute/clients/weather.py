@@ -8,6 +8,7 @@ import httpx
 from commute.clients.upstream import request_json
 from commute.domain.models import Weather
 from commute.errors import UpstreamBadResponse
+from commute.weather_cache import weather_cache
 
 URL: Final[str] = "https://api.open-meteo.com/v1/forecast"
 SERVICE: Final[str] = "Open-Meteo"
@@ -46,7 +47,9 @@ WMO_DESCRIPTIONS: Final[dict[int, str]] = {
 }
 
 
+@weather_cache
 async def fetch_weather(client: httpx.AsyncClient, lat: float, lon: float) -> Weather:
+    """Fetch the current weather for a given latitude and longitude."""
     params = {
         "latitude": lat,
         "longitude": lon,
@@ -72,7 +75,7 @@ def _parse_weather(body: dict) -> Weather:
         raise UpstreamBadResponse("Unexpected Open-Meteo response shape") from exc
 
 
-def create_weather_client() -> httpx.AsyncClient:
+def _create_weather_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0))
 
 
@@ -90,7 +93,7 @@ async def main() -> None:
     )
     args = parser.parse_args()
 
-    async with create_weather_client() as client:
+    async with _create_weather_client() as client:
         weather = await fetch_weather(client, args.latitude, args.longitude)
         print(weather)
 
