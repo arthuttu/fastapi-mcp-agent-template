@@ -95,7 +95,7 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "maximum": 20,
+              "maximum": 10,
               "minimum": 1,
               "default": 5,
               "title": "Count"

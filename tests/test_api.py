@@ -213,13 +213,24 @@ async def test_departures_default_count_is_five(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("count", [0, 21])
+@pytest.mark.parametrize("count", [0, 11])
 async def test_departures_count_out_of_range_is_rejected(
     count: int, client: httpx.AsyncClient
 ) -> None:
     await client.post(LOCATIONS_URL, json=HOME)
     resp = await client.get(DEPARTURES_URL + "home", params={"count": count})
     assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+
+
+@pytest.mark.asyncio
+async def test_departures_count_up_to_max_is_accepted(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await client.post(LOCATIONS_URL, json=HOME)
+    fake = AsyncMock(return_value=[])
+    monkeypatch.setattr(services, "fetch_departures", fake)
+    resp = await client.get(DEPARTURES_URL + "home", params={"count": 10})
+    assert resp.status_code == HTTPStatus.OK
 
 
 @pytest.mark.asyncio

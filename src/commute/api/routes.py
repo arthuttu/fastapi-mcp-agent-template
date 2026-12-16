@@ -50,7 +50,7 @@ async def departures(
     alias: str,
     session: AsyncSessionDep,
     client: AsyncClientDep,
-    count: Annotated[int, Query(ge=1, le=20)] = 5,
+    count: Annotated[int, Query(ge=1, le=10)] = 5,
 ) -> list[Departure]:
     """Get the next departures from a saved location's stop."""
     return await get_departures(session, client, alias, count)

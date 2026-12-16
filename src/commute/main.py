@@ -1,5 +1,7 @@
 """FastAPI app factory: startup wiring, error mapping, and routes."""
 
+import logging
+import time
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -13,6 +15,12 @@ from commute.errors import StopNotFound, UpstreamError
 from commute.mcp_server import create_mcp_server
 from commute.resources import open_resources
 from commute.services import LocationNotFound
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
 
 
 def create_app(database_url: str | None = None) -> FastAPI:
@@ -28,6 +36,21 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 yield
 
     fastapi_app = FastAPI(title="Commute Briefing", lifespan=lifespan)
+
+    @fastapi_app.middleware("http")
+    async def log_requests(request: Request, call_next):
+        start_time = time.perf_counter()
+        response = await call_next(request)
+        response_time = time.perf_counter() - start_time
+        logger.info(
+            "%s %s %s %.3fs",
+            request.method,
+            request.url.path,
+            response.status_code,
+            response_time,
+        )
+        return response
+
     fastapi_app.include_router(router)
 
     # Build the MCP app before reading session_manager, which requires it.

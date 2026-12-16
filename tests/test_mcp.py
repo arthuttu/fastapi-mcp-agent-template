@@ -3,8 +3,10 @@
 import asyncio
 import socket
 from collections.abc import AsyncIterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
@@ -13,7 +15,7 @@ from mcp import Client
 
 from commute import services
 from commute.db.db import create_db_and_tables, create_engine, create_session_factory
-from commute.domain.models import Weather
+from commute.domain.models import Departure, Weather
 from commute.main import create_app
 
 HOME: Final[dict[str, str | float]] = {
@@ -25,6 +27,7 @@ HOME: Final[dict[str, str | float]] = {
 WEATHER: Final[Weather] = Weather(
     temp_c=-5.7, precip_mm=0.0, wind_ms=4.0, description="slight snow"
 )
+HELSINKI: Final[ZoneInfo] = ZoneInfo("Europe/Helsinki")
 
 
 def _free_port() -> int:
@@ -48,6 +51,7 @@ async def mcp_url_impl(
     # Stub the upstream fetch so tests never reach the network. The real services
     # still run, so alias lookup and LocationNotFound behave as in production.
     monkeypatch.setattr(services, "fetch_weather", _fake_weather)
+    monkeypatch.setattr(services, "fetch_departures", _fake_departures)
 
     app = create_app(db_url)
     port = _free_port()
@@ -66,6 +70,21 @@ async def mcp_url_impl(
 async def _fake_weather(*_: Any, **__: Any) -> Weather:
     """Stand-in for fetch_weather. Accepts any arguments, returns fixed weather."""
     return WEATHER
+
+
+async def _fake_departures(*_: Any, **__: Any) -> list[Departure]:
+    """Stand-in for fetch_departures. Accepts any arguments, returns three fixed departures."""
+    return [
+        Departure(
+            line="15",
+            headsign="Itäkeskus",
+            scheduled=datetime(2026, 12, 16, 12, 58, tzinfo=HELSINKI),
+            realtime=datetime(2026, 12, 16, 12, 58, 13, tzinfo=HELSINKI),
+            delay_s=13,
+            realtime_confirmed=True,
+        )
+        for _ in range(3)
+    ]
 
 
 @pytest.mark.asyncio
@@ -89,13 +108,15 @@ async def test_list_saved_places_returns_saved_locations(
 
 @pytest.mark.asyncio
 async def test_weather_tool_returns_weather_for_saved_alias(
-    mcp_url: str, db_url: str
+    mcp_url: str, db_url: str, caplog
 ) -> None:
+    caplog.set_level("INFO")
     await _save_home(db_url)
     async with Client(mcp_url) as client:
         result = await client.call_tool("get_commute_weather", {"place_alias": "home"})
     assert result.is_error is False
     assert result.structured_content == WEATHER.model_dump()
+    assert "get_commute_weather for home took" in caplog.text
 
 
 @pytest.mark.asyncio
@@ -107,6 +128,57 @@ async def test_weather_tool_unknown_alias_is_an_error(
         result = await client.call_tool("get_commute_weather", {"place_alias": "work"})
     assert result.is_error is True
     assert "home" in str(result.content)
+
+
+@pytest.mark.asyncio
+async def test_departures_tool_returns_departures_for_saved_alias(
+    mcp_url: str, db_url: str, caplog
+) -> None:
+    caplog.set_level("INFO")
+    await _save_home(db_url)
+    async with Client(mcp_url) as client:
+        result = await client.call_tool(
+            "get_live_departures", {"place_alias": "home", "count": 3}
+        )
+    assert result.is_error is False
+    departures = result.structured_content["result"]
+    assert len(departures) == 3
+    assert all(isinstance(dep, dict) for dep in departures)
+    assert "get_live_departures for home took" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_departures_tool_unknown_alias_is_an_error(
+    mcp_url: str, db_url: str
+) -> None:
+    await _save_home(db_url)
+    async with Client(mcp_url) as client:
+        result = await client.call_tool(
+            "get_live_departures", {"place_alias": "work", "count": 3}
+        )
+    assert result.is_error is True
+    assert "home" in str(result.content)
+
+
+@pytest.mark.parametrize(
+    "count, error_message",
+    [
+        (0, " Input should be greater than or equal to 1"),
+        (11, " Input should be less than or equal to 10"),
+    ],
+    ids=["too low", "too high"],
+)
+@pytest.mark.asyncio
+async def test_departures_tool_count_bounds(
+    count: int, error_message: str, mcp_url: str, db_url: str
+) -> None:
+    await _save_home(db_url)
+    async with Client(mcp_url) as client:
+        result = await client.call_tool(
+            "get_live_departures", {"place_alias": "home", "count": count}
+        )
+    assert result.is_error is True
+    assert error_message in str(result.content)
 
 
 async def _save_home(db_url: str) -> None:

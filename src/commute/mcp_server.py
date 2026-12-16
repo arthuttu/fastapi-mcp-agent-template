@@ -1,6 +1,9 @@
 """MCP server exposing the commute tools. Tools call services, never the HTTP routes."""
 
-from collections.abc import AsyncGenerator, Callable
+import functools
+import logging
+import time
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
@@ -14,6 +17,28 @@ from commute.api.schemas import LocationResponse
 from commute.domain.models import Departure, Weather
 from commute.resources import AppResources
 from commute.services import LocationNotFound
+
+logger = logging.getLogger(__name__)
+
+
+def timeit[**P, R](func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
+    """Log the duration of each tool call, including the place alias when there is one."""
+
+    @functools.wraps(func)
+    async def wrapper(*args, **kwargs):  # -> Any:
+        start = time.perf_counter()
+        try:
+            return await func(*args, **kwargs)
+        finally:
+            alias = kwargs.get("place_alias", "-")
+            logger.info(
+                "%s for %s took %.2f seconds",
+                wrapper.__name__,
+                alias,
+                time.perf_counter() - start,
+            )
+
+    return wrapper
 
 
 def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
@@ -44,10 +69,11 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
         return [LocationResponse.model_validate(loc) for loc in locations]
 
     @server.tool()
+    @timeit
     async def get_live_departures(
         place_alias: str,
         ctx: Context[AppResources, Any],
-        count: Annotated[int, Field(ge=1, le=21)] = 5,
+        count: Annotated[int, Field(ge=1, le=10)] = 5,
     ) -> list[Departure]:
         """Next departures from a saved place's stop, soonest first.
 
@@ -66,6 +92,7 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
             raise ToolError(str(exc)) from exc
 
     @server.tool()
+    @timeit
     async def get_commute_weather(
         place_alias: str, ctx: Context[AppResources, Any]
     ) -> Weather:

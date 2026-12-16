@@ -4,8 +4,8 @@ A commute briefing service for the Helsinki area. It combines live HSL departure
 
 ## Status
 
-- Done: async Digitransit and Open-Meteo clients, shared retry and error handling, tests.
-- Planned: FastAPI and SQLite, MCP server, LLM agent.
+- Done: async Digitransit and Open-Meteo clients, shared retry and error handling, tests. FastAPI and SQLite, MCP server
+- Planned: LLM agent.
 
 ## Setup
 
