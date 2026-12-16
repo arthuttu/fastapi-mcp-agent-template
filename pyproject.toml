@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Arto Huttunen", email = "arto.e.huttunen@gmail.com" }
 ]
-requires-python = ">=3.15.2"
+requires-python = ">=3.15.3"
 dependencies = [
     "aiosqlite>=0.22.1",
     "cachetools>=8.0.5",
