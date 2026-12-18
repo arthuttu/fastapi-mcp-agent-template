@@ -27,11 +27,13 @@ def timeit[**P, R](func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]
 
     @functools.wraps(func)
     async def wrapper(*args, **kwargs):  # -> Any:
+        alias = kwargs.get("place_alias", "-")
+        # Log the start too, so the order of concurrent or repeated calls is visible.
+        logger.info("%s for %s started", wrapper.__name__, alias)
         start = time.perf_counter()
         try:
             return await func(*args, **kwargs)
         finally:
-            alias = kwargs.get("place_alias", "-")
             logger.info(
                 "%s for %s took %.2f seconds",
                 wrapper.__name__,
@@ -60,6 +62,7 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
     )
 
     @server.tool()
+    @timeit
     async def list_saved_places(
         ctx: Context[AppResources, Any],
     ) -> list[LocationResponse]:
@@ -100,7 +103,7 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
         """Current weather at a saved place.
 
         place_alias must be a saved alias from list_saved_places. temp_c is in
-        degrees Celsius, precip_mm in millimetres, wind_ms in metres per second.
+        degrees Celsius, precip_mm in millimeters, wind_ms in metres per second.
         An unknown alias returns an error that lists the valid aliases.
         """
         resources = ctx.request_context.lifespan_context

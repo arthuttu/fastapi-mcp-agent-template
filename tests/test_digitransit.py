@@ -3,7 +3,6 @@ import json
 from datetime import datetime
 from http import HTTPStatus
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -16,8 +15,8 @@ from commute.clients.digitransit import (
 )
 from commute.config import settings
 from commute.errors import StopNotFound, UpstreamAuthError, UpstreamBadResponse
+from commute.timezones import HELSINKI
 
-HELSINKI = ZoneInfo("Europe/Helsinki")
 STOP_ID = "HSL:2112402"
 HEADSIGN = "Itäkeskus (M) via Pitäjänmäki"
 

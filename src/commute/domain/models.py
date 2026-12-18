@@ -2,6 +2,8 @@
 
 from pydantic import AwareDatetime, BaseModel, Field
 
+from commute.timezones import HELSINKI
+
 
 class Departure(BaseModel):
     """A single upcoming public transport departure from a stop."""
@@ -19,6 +21,11 @@ class Departure(BaseModel):
         description="True if the time comes from live vehicle data"
     )
 
+    def __str__(self) -> str:
+        time = self.realtime.astimezone(HELSINKI)
+        delay = f"{self.delay_s:+d}s" if self.delay_s else "on time"
+        return f"{time:%H:%M}  {self.line:<4} {self.headsign or '?'}  ({delay})"
+
 
 class Weather(BaseModel):
     """Current weather at a location."""
@@ -30,6 +37,12 @@ class Weather(BaseModel):
         description="Short human-readable conditions, e.g. 'light rain'"
     )
 
+    def __str__(self) -> str:
+        return (
+            f"{self.description}, {self.temp_c:.1f} °C, "
+            f"{self.precip_mm:.1f} mm precipitation, {self.wind_ms:.1f} m/s wind"
+        )
+
 
 class Briefing(BaseModel):
     """Everything someone needs before leaving from a saved place."""
@@ -40,3 +53,12 @@ class Briefing(BaseModel):
     )
     weather: Weather = Field(description="Current weather at the place")
     generated_at: AwareDatetime = Field(description="When this briefing was generated")
+
+    def __str__(self) -> str:
+        local = self.generated_at.astimezone(HELSINKI)
+        lines = [
+            f"{self.alias.title()} at {local:%H:%M %a %d %b}",
+            f"  Weather: {self.weather}",
+        ]
+        lines += [f"  {dep}" for dep in self.departures] or ["  No departures found"]
+        return "\n".join(lines)

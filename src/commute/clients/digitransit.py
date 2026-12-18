@@ -3,7 +3,6 @@
 import asyncio
 from datetime import datetime
 from typing import Final
-from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -11,10 +10,10 @@ from commute.clients.upstream import request_json
 from commute.config import settings
 from commute.domain.models import Departure
 from commute.errors import StopNotFound, UpstreamBadResponse
+from commute.timezones import HELSINKI
 
 URL: Final[str] = "https://api.digitransit.fi/routing/v2/finland/gtfs/v1"
 SERVICE: Final[str] = "Digitransit"
-HELSINKI: Final[ZoneInfo] = ZoneInfo("Europe/Helsinki")
 
 QUERY: Final[str] = """
 query GetStopDepartures($stopId: String!, $numberOfDepartures: Int!) {

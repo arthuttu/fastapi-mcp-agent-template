@@ -224,3 +224,6 @@ __marimo__/
 
 # Local SQLite database
 database.db
+
+#graphify
+graphify-out/

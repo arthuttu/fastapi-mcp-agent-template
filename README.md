@@ -50,3 +50,7 @@ src/commute/
     └── weather.py     # Open-Meteo current weather
 tests/                 # pytest, respx mocks, JSON fixtures
 ```
+
+## Issues:
+- Caching is overly simple. Doesn't work if there are multiple processes, races, etc.
+- Logging format and lack of it.

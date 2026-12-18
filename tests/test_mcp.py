@@ -6,7 +6,6 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Final
-from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_asyncio
@@ -17,6 +16,7 @@ from commute import services
 from commute.db.db import create_db_and_tables, create_engine, create_session_factory
 from commute.domain.models import Departure, Weather
 from commute.main import create_app
+from commute.timezones import HELSINKI
 
 HOME: Final[dict[str, str | float]] = {
     "alias": "home",
@@ -27,7 +27,6 @@ HOME: Final[dict[str, str | float]] = {
 WEATHER: Final[Weather] = Weather(
     temp_c=-5.7, precip_mm=0.0, wind_ms=4.0, description="slight snow"
 )
-HELSINKI: Final[ZoneInfo] = ZoneInfo("Europe/Helsinki")
 
 
 def _free_port() -> int:

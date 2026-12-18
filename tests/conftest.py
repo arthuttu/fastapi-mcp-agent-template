@@ -54,7 +54,8 @@ async def _no_sleep(_: float) -> None:
 @pytest.fixture(autouse=True)
 def disable_retry_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
     """Skip tenacity's backoff so retry tests run instantly."""
-    monkeypatch.setattr(request_json.retry, "sleep", _no_sleep)
+    # tenacity attaches .retry at runtime; ty does not see it on the decorated function.
+    monkeypatch.setattr(request_json.retry, "sleep", _no_sleep)  # ty: ignore[missing-attribute]
 
 
 @pytest.fixture(name="limit_attempts")
@@ -62,7 +63,11 @@ def limit_attempts_impl(monkeypatch: pytest.MonkeyPatch) -> Callable[[int], None
     """Return a setter that caps the number of retry attempts for one test."""
 
     def _limit(attempts: int) -> None:
-        monkeypatch.setattr(request_json.retry, "stop", stop_after_attempt(attempts))
+        monkeypatch.setattr(
+            request_json.retry,  # ty: ignore[missing-attribute]
+            "stop",
+            stop_after_attempt(attempts),
+        )
 
     return _limit
 

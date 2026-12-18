@@ -1,4 +1,4 @@
-.PHONY: help sync test coverage lint format format-check gen-openapi typecheck check build run-departures run-weather clean
+.PHONY: help sync test coverage lint format format-check gen-openapi typecheck check build run-departures run-weather run-commute-server run-agent clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -37,6 +37,12 @@ run-departures: ## Print live departures (needs DIGITRANSIT_API_KEY)
 
 run-weather: ## Print current weather for the default location
 	uv run python -m commute.clients.weather
+
+run-server: ## Starts the commute server and blocks until interrupted.
+	uv run --env-file .env fastapi dev src/commute/main.py
+
+run-agent: ## Print LLM response, requires the server to be running and keys are configured
+	PYDANTIC_AI_NO_BANNER=1 uv run --env-file .env python -m commute.agent
 
 clean: ## Remove caches and build output
 	rm -rf .pytest_cache .ruff_cache .ty_cache dist .coverage htmlcov
