@@ -6,7 +6,6 @@ import re
 import socket
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -15,10 +14,11 @@ import uvicorn
 from pydantic_ai import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.messages import ModelMessage, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from sqlalchemy.pool import NullPool
 
 from commute import services
 from commute.agent import create_agent
-from commute.db.db import create_db_and_tables, create_engine, create_session_factory
+from commute.db.db import create_engine, create_session_factory
 from commute.domain.models import Departure
 from commute.errors import UpstreamUnavailable
 from commute.main import create_app
@@ -64,19 +64,20 @@ async def _succeeding_departures(*_: object, **__: object) -> list[Departure]:
 
 @pytest_asyncio.fixture(name="mcp_url")
 async def mcp_url_impl(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, departures_stub
+    migrated_database_url: str,
+    clean_db: None,
+    monkeypatch: pytest.MonkeyPatch,
+    departures_stub,
 ) -> AsyncIterator[str]:
     """Serve the app on a free port, with departures supplied by the test's stub."""
     monkeypatch.setattr(services, "fetch_departures", departures_stub)
-    db_url = f"sqlite+aiosqlite:///{tmp_path / 'agent_test.db'}"
 
-    engine = create_engine(db_url)
-    await create_db_and_tables(engine)
+    engine = create_engine(migrated_database_url, poolclass=NullPool)
     async with create_session_factory(engine)() as session:
         await services.save_location(session, "home", 60.2, 24.8, "HSL:1")
     await engine.dispose()
 
-    app = create_app(db_url)
+    app = create_app(migrated_database_url)
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     server = uvicorn.Server(config)

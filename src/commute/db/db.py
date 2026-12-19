@@ -4,36 +4,34 @@ from collections.abc import AsyncIterator
 
 from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
-from sqlmodel import SQLModel
+from sqlalchemy.pool import Pool
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 
-def create_engine(url: str, *, echo: bool = False) -> AsyncEngine:
-    """Create an async SQLAlchemy engine for the given URL. memory for testing, else a file."""
-    if ":memory:" in url:
-        # One shared connection, otherwise each connection gets its own empty DB.
-        return create_async_engine(
-            url,
-            echo=echo,
-            poolclass=StaticPool,
-            connect_args={"check_same_thread": False},
-        )
-    return create_async_engine(url, echo=echo)
+def create_engine(
+    url: str, *, echo: bool = False, poolclass: type[Pool] | None = None
+) -> AsyncEngine:
+    """Create an async engine for a PostgreSQL URL.
+
+    The default pool keeps a few connections open for the app. Tests pass NullPool so
+    no connection outlives the event loop that opened it.
+    """
+    if poolclass is not None:
+        return create_async_engine(url, echo=echo, poolclass=poolclass)
+    return create_async_engine(
+        url,
+        echo=echo,
+        pool_size=5,
+        max_overflow=5,
+        pool_pre_ping=True,  # detect connections the server dropped
+        pool_recycle=1800,  # seconds, so long-lived connections are replaced
+        connect_args={"connect_timeout": 5},
+    )
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     """Create a session factory for the given engine."""
     return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-
-
-async def create_db_and_tables(engine: AsyncEngine) -> None:
-    """Create the database and tables if they do not exist. TODO: switch to alembic for migrations."""
-    # Import models here to ensure they are registered with SQLModel before creating tables
-    from commute.db import models  # noqa: F401
-
-    async with engine.begin() as conn:
-        await conn.run_sync(SQLModel.metadata.create_all)
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:

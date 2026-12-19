@@ -4,16 +4,16 @@ import asyncio
 import socket
 from collections.abc import AsyncIterator
 from datetime import datetime
-from pathlib import Path
 from typing import Any, Final
 
 import pytest
 import pytest_asyncio
 import uvicorn
 from mcp import Client
+from sqlalchemy.pool import NullPool
 
 from commute import services
-from commute.db.db import create_db_and_tables, create_engine, create_session_factory
+from commute.db.db import create_engine, create_session_factory
 from commute.domain.models import Departure, Weather
 from commute.main import create_app
 from commute.timezones import HELSINKI
@@ -36,15 +36,14 @@ def _free_port() -> int:
 
 
 @pytest.fixture(name="db_url")
-def db_url_impl(tmp_path: Path) -> str:
-    """File-backed SQLite URL. The server and the test helper must share one database,
-    and an in-memory database is private to each connection."""
-    return f"sqlite+aiosqlite:///{tmp_path / 'mcp_test.db'}"
+def db_url_impl(migrated_database_url: str) -> str:
+    """The test PostgreSQL URL. The server and the test helper share this one database."""
+    return migrated_database_url
 
 
 @pytest_asyncio.fixture(name="mcp_url")
 async def mcp_url_impl(
-    db_url: str, monkeypatch: pytest.MonkeyPatch
+    db_url: str, clean_db: None, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[str]:
     """Serve the app on a free local port and return the MCP endpoint URL."""
     # Stub the upstream fetch so tests never reach the network. The real services
@@ -159,6 +158,20 @@ async def test_departures_tool_unknown_alias_is_an_error(
     assert "home" in str(result.content)
 
 
+@pytest.mark.asyncio
+async def test_tool_rejects_an_alias_longer_than_the_limit(
+    mcp_url: str, db_url: str
+) -> None:
+    """The MCP alias limit matches the REST API's, so an over-long alias never reaches the DB."""
+    await _save_home(db_url)
+    async with Client(mcp_url) as client:
+        result = await client.call_tool(
+            "get_commute_weather", {"place_alias": "a" * 51}
+        )
+    assert result.is_error is True
+    assert "at most 50" in str(result.content)
+
+
 @pytest.mark.parametrize(
     "count, error_message",
     [
@@ -182,8 +195,7 @@ async def test_departures_tool_count_bounds(
 
 async def _save_home(db_url: str) -> None:
     """Save the HOME location through the services layer, in the shared test database."""
-    engine = create_engine(db_url)
-    await create_db_and_tables(engine)
+    engine = create_engine(db_url, poolclass=NullPool)
     factory = create_session_factory(engine)
     async with factory() as session:
         await services.save_location(

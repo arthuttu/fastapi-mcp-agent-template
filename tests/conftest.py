@@ -2,25 +2,49 @@
 
 import json
 import os
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 from typing import Any, Final
 
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from alembic import command
+from alembic.config import Config
+from pydantic_ai import models
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.pool import NullPool
+from sqlmodel import SQLModel
+from sqlmodel.ext.asyncio.session import AsyncSession
 from tenacity import stop_after_attempt
+from testcontainers.community.postgres import PostgresContainer
 
 from commute.clients.upstream import request_json
-from commute.db.db import create_db_and_tables, create_engine, create_session_factory
+from commute.db.db import create_engine
 from commute.weather_cache import _cache as weather_cache_store
 
-# commute.config builds Settings() at import time, and digitransit_api_key is required.
-# setdefault keeps a real key from the environment or .env if one is present.
+PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
+
+# commute.config builds Settings() at import time, and both values are required.
+# setdefault keeps real values from the environment or .env if they are present.
 os.environ.setdefault("DIGITRANSIT_API_KEY", "test-key")
+os.environ.setdefault(
+    "DATABASE_URL", "postgresql+psycopg://placeholder@localhost:5432/placeholder"
+)
 
 FIXTURES_DIR: Final[Path] = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def block_real_model_requests() -> Iterator[None]:
+    """Fail any test that reaches a real LLM provider, so tests never spend API credits.
+
+    Agent tests pass a FunctionModel instead. A test that forgets and uses a real model
+    fails here, rather than calling the provider and billing the run.
+    """
+    with models.override_allow_model_requests(False):
+        yield
 
 
 def _load_json(name: str) -> dict[str, Any]:
@@ -78,27 +102,94 @@ def clear_weather_cache() -> None:
     weather_cache_store.clear()
 
 
-MEMORY_URL: Final[str] = "sqlite+aiosqlite:///:memory:"
+POSTGRES_IMAGE: Final[str] = "postgres:19"
 
 
-@pytest.fixture(name="memory_url")
-def memory_url_impl() -> str:
-    """Database URL for an in-memory SQLite database."""
-    return MEMORY_URL
+@pytest.fixture(scope="session", name="database_url")
+def database_url_impl() -> Iterator[str]:
+    """URL of a PostgreSQL database for the test run.
+
+    Uses TEST_DATABASE_URL when it is set, for example a docker-compose service or
+    CI service container. Otherwise starts a throwaway PostgreSQL container with
+    testcontainers, which needs a running Docker daemon.
+    """
+    override = os.environ.get("TEST_DATABASE_URL")
+    if override:
+        yield override
+        return
+    # The database name must contain 'test', which clean_db checks before truncating.
+    with PostgresContainer(
+        POSTGRES_IMAGE, driver="psycopg", dbname="commute_test"
+    ) as postgres:
+        yield postgres.get_connection_url()
+
+
+@pytest.fixture(scope="session", name="migrated_database_url")
+def migrated_database_url_impl(database_url: str) -> str:
+    """Bring the test database to the Alembic head, once per test run.
+
+    Tests run the real migrations rather than create_all, so the schema under test
+    is the one production gets. Alembic's env.py reads settings.database_url, so it
+    is pointed at the test database for this run and restored afterwards.
+    """
+    from commute.config import settings
+
+    previous = settings.database_url
+    object.__setattr__(settings, "database_url", database_url)
+    try:
+        command.upgrade(Config(str(PROJECT_ROOT / "alembic.ini")), "head")
+    finally:
+        object.__setattr__(settings, "database_url", previous)
+    return database_url
 
 
 @pytest_asyncio.fixture(name="engine")
-async def engine_impl() -> AsyncIterator[AsyncEngine]:
-    """Create and return an in-memory database engine for the test."""
-    db_engine = create_engine(MEMORY_URL)
-    await create_db_and_tables(db_engine)
+async def engine_impl(migrated_database_url: str) -> AsyncIterator[AsyncEngine]:
+    """Engine for one test. NullPool means no connection outlives the test's event loop."""
+    db_engine = create_engine(migrated_database_url, poolclass=NullPool)
     yield db_engine
     await db_engine.dispose()
 
 
 @pytest_asyncio.fixture(name="session")
 async def session_impl(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
-    """Create and return a session for the test."""
-    factory = create_session_factory(engine)
-    async with factory() as session:
-        yield session
+    """Session whose work is rolled back after the test.
+
+    The session is bound to a connection inside an outer transaction. Its commits become
+    savepoints, so code under test can commit freely, and the outer rollback undoes it all.
+    """
+    async with engine.connect() as connection:
+        outer = await connection.begin()
+        session = AsyncSession(
+            bind=connection,
+            join_transaction_mode="create_savepoint",
+            expire_on_commit=False,
+        )
+        try:
+            yield session
+        finally:
+            await session.close()
+            await outer.rollback()
+
+
+@pytest_asyncio.fixture(name="clean_db")
+async def clean_db_impl(engine: AsyncEngine) -> AsyncIterator[None]:
+    """Empty every application table after the test, for tests that commit for real.
+
+    Tests that run the app in another task or process commit data that a rollback
+    cannot reach, so they truncate instead. Refuses to run unless the database name
+    contains 'test', so it can never wipe a development database.
+    """
+    database_name = engine.url.database or ""
+    if "test" not in database_name.lower():
+        raise RuntimeError(
+            f"Refusing to truncate database {database_name!r}: its name has no 'test'."
+        )
+    yield
+    tables = ", ".join(
+        f'"{table.name}"'
+        for table in SQLModel.metadata.sorted_tables
+        if table.name != "alembic_version"
+    )
+    async with engine.begin() as connection:
+        await connection.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))

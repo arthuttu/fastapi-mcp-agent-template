@@ -21,6 +21,9 @@ from commute.services import LocationNotFound
 
 logger = logging.getLogger(__name__)
 
+# The same length limit as the REST API's alias field, so both interfaces accept the same aliases.
+PlaceAlias = Annotated[str, Field(min_length=1, max_length=50)]
+
 
 def timeit[**P, R](func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
     """Log the duration of each tool call, including the place alias when there is one."""
@@ -75,7 +78,7 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
     @server.tool()
     @timeit
     async def get_live_departures(
-        place_alias: str,
+        place_alias: PlaceAlias,
         ctx: Context[AppResources, Any],
         count: Annotated[int, Field(ge=1, le=10)] = 5,
     ) -> list[Departure]:
@@ -98,7 +101,7 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
     @server.tool()
     @timeit
     async def get_commute_weather(
-        place_alias: str, ctx: Context[AppResources, Any]
+        place_alias: PlaceAlias, ctx: Context[AppResources, Any]
     ) -> Weather:
         """Current weather at a saved place.
 

@@ -1,4 +1,4 @@
-"""HTTP API tests. The real lifespan runs against an in-memory database."""
+"""HTTP API tests. The real lifespan runs against the test PostgreSQL database."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -35,14 +35,17 @@ BRIEFING_URL: Final[str] = "/api/v1/briefing/"
 
 
 @pytest_asyncio.fixture(name="client")
-async def client_impl(memory_url: str) -> AsyncIterator[httpx.AsyncClient]:
+async def client_impl(
+    migrated_database_url: str, clean_db: None
+) -> AsyncIterator[httpx.AsyncClient]:
     """Client for an app whose lifespan has started, so app.state is populated.
 
     The lifespan runs in its own task. The MCP session manager opens an anyio task
     group, which must be exited in the task that entered it. pytest-asyncio runs
     fixture setup and teardown in different tasks, so we keep the lifespan in one.
+    The app commits for real, so clean_db empties the tables after each test.
     """
-    app = create_app(memory_url)
+    app = create_app(migrated_database_url)
     started = asyncio.Event()
     stop = asyncio.Event()
 

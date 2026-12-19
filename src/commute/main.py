@@ -2,6 +2,7 @@
 
 import logging
 import time
+import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -10,16 +11,15 @@ from fastapi.responses import JSONResponse
 from starlette.status import HTTP_404_NOT_FOUND, HTTP_502_BAD_GATEWAY
 
 from commute.api.routes import router
+from commute.auth import BearerAuthMiddleware
 from commute.config import settings
 from commute.errors import StopNotFound, UpstreamError
+from commute.logging_setup import REQUEST_ID_HEADER, configure_logging, request_id_var
 from commute.mcp_server import create_mcp_server
 from commute.resources import open_resources
 from commute.services import LocationNotFound
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
-)
+configure_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -39,24 +39,46 @@ def create_app(database_url: str | None = None) -> FastAPI:
 
     @fastapi_app.middleware("http")
     async def log_requests(request: Request, call_next):
-        start_time = time.perf_counter()
-        response = await call_next(request)
-        response_time = time.perf_counter() - start_time
-        logger.info(
-            "%s %s %s %.3fs",
-            request.method,
-            request.url.path,
-            response.status_code,
-            response_time,
-        )
-        return response
+        # Reuse the caller's request ID when it sends one, so a trace spans both systems.
+        request_id = request.headers.get(REQUEST_ID_HEADER) or uuid.uuid4().hex
+        token = request_id_var.set(request_id)
+        try:
+            start_time = time.perf_counter()
+            response = await call_next(request)
+            response_time = time.perf_counter() - start_time
+            logger.info(
+                "request finished",
+                extra={
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                    "duration_s": round(response_time, 4),
+                },
+            )
+            response.headers[REQUEST_ID_HEADER] = request_id
+            return response
+        finally:
+            request_id_var.reset(token)
 
     fastapi_app.include_router(router)
+
+    @fastapi_app.get("/health", tags=["Health"])
+    async def health() -> dict[str, str]:
+        """Liveness only: reports the process is up. It does not check the database or upstreams,
+        so an upstream outage does not make the container look dead and get restarted."""
+        return {"status": "ok"}
 
     # Build the MCP app before reading session_manager, which requires it.
     # streamable_http_path="/" makes the endpoint /mcp and avoids /mcp/mcp.
     mcp = create_mcp_server(lambda: fastapi_app.state.resources)
-    fastapi_app.mount("/mcp", mcp.streamable_http_app(streamable_http_path="/"))
+    mcp_app = mcp.streamable_http_app(streamable_http_path="/")
+    if settings.mcp_auth_token:
+        mcp_app = BearerAuthMiddleware(mcp_app, settings.mcp_auth_token)
+    else:
+        logger.warning(
+            "MCP_AUTH_TOKEN is not set: /mcp accepts unauthenticated requests."
+        )
+    fastapi_app.mount("/mcp", mcp_app)
 
     @fastapi_app.exception_handler(LocationNotFound)
     async def location_not_found_handler(

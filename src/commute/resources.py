@@ -10,7 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from commute.clients.digitransit import create_digitransit_client
 from commute.clients.weather import create_weather_client
-from commute.db.db import create_db_and_tables, create_engine, create_session_factory
+from commute.db.db import create_engine, create_session_factory
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ async def open_resources(database_url: str) -> AsyncGenerator[AppResources]:
         engine = create_engine(database_url)
         # Registered first, so it runs last: the client closes before the engine.
         stack.push_async_callback(engine.dispose)
-        await create_db_and_tables(engine)
+        # The schema is managed by Alembic. Run `make db-migrate` before starting the app.
         digitransit_client = await stack.enter_async_context(
             create_digitransit_client()
         )

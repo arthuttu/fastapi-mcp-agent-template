@@ -1,4 +1,4 @@
-.PHONY: help sync test coverage lint format format-check gen-openapi typecheck check build run-departures run-weather run-commute-server run-agent clean
+.PHONY: help sync test coverage lint format format-check gen-openapi typecheck check build run-departures run-weather run-commute-server run-agent db-up db-down db-migrate db-revision db-downgrade clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -43,6 +43,21 @@ run-server: ## Starts the commute server and blocks until interrupted.
 
 run-agent: ## Print LLM response, requires the server to be running and keys are configured
 	PYDANTIC_AI_NO_BANNER=1 uv run --env-file .env python -m commute.agent
+
+db-up: ## Start the PostgreSQL container (needs .env with POSTGRES_* values)
+	docker compose --env-file .env up -d --wait postgres
+
+db-down: ## Stop the PostgreSQL container, keeping its data
+	docker compose --env-file .env down
+
+db-migrate: ## Apply all database migrations (needs DATABASE_URL in .env)
+	uv run --env-file .env alembic upgrade head
+
+db-revision: ## Create a migration from model changes: make db-revision m="message"
+	uv run --env-file .env alembic revision --autogenerate -m "$(m)"
+
+db-downgrade: ## Roll back the most recent migration
+	uv run --env-file .env alembic downgrade -1
 
 clean: ## Remove caches and build output
 	rm -rf .pytest_cache .ruff_cache .ty_cache dist .coverage htmlcov
