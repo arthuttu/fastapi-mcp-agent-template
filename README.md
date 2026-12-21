@@ -85,7 +85,7 @@ Run `make help` for all targets. The main ones:
 | `make load-test` | Locust load test (needs a running server, see `tests/load/README.md`) |
 | `make clean` | Remove caches and build output |
 
-CI runs on every push and pull request (`.github/workflows/ci.yml`). It runs the format check, lint, type check and tests, the same steps as `make check`. The `alembic check` drift check is not part of CI yet.
+CI runs on every push and pull request (`.github/workflows/ci.yml`) in three jobs. The `check` job runs the format check, lint, type check and tests, the same steps as `make check`. The `migrations` job applies the migrations to a PostgreSQL service container, then runs `alembic check` to catch models that drift from them. The `docker` job builds the image.
 
 ## Layout
 
@@ -136,7 +136,7 @@ REST and MCP are thin wrappers over the same `services.py` functions, so the bus
 Each decision lists the trade-off that was accepted.
 
 - **FastAPI and MCP in one process.** Both need the same database engine, HTTP clients and services, so one process shares them. Cost: REST and MCP fail together, and the two cannot be scaled separately.
-- **Alembic migrations, not `create_all`.** Schema changes are versioned and reviewable. `alembic check` reports models that drift from the migrations, and it is run by hand, not in CI yet. Cost: an extra step before the app starts (`make db-migrate`).
+- **Alembic migrations, not `create_all`.** Schema changes are versioned and reviewable. `alembic check` reports models that drift from the migrations, and CI runs it on every push. Cost: an extra step before the app starts (`make db-migrate`).
 - **Separate HTTP clients for Digitransit and Open-Meteo.** Digitransit needs a subscription-key header, and Open-Meteo must not receive it. A shared client leaked the key to the wrong place in an earlier version. Cost: two clients to close.
 - **Retries and timeouts in one helper.** `clients/upstream.py` retries only transient failures (network errors, 429, 5xx), with randomized exponential backoff, and stops after 20 s in total. Authentication and bad-request errors are not retried. Cost: a slow upstream can hold a request for up to 20 s before failing.
 - **One static bearer token for `/api/v1` and `/mcp`.** The service is for a single user, so a shared secret is enough. Cost: anyone with the token has full access to the REST API and MCP, and rotating it needs a restart.
