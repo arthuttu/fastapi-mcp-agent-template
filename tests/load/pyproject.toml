@@ -1,0 +1,12 @@
+[project]
+name = "commute-load-tests"
+version = "0.1.0"
+description = "Locust load tests for the commute API. Run locally against a running server; not part of CI."
+requires-python = ">=3.15.3"
+dependencies = [
+    "locust>=2.48.0",
+]
+
+[tool.uv]
+# Not a package: this project only holds the load-test tooling.
+package = false

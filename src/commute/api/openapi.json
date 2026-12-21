@@ -28,7 +28,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -68,6 +73,52 @@
               }
             }
           }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/locations/{alias}": {
+      "delete": {
+        "tags": [
+          "Commute Briefing"
+        ],
+        "summary": "Delete Location By Alias",
+        "description": "Delete a saved location. An unknown alias returns 404 and lists the known aliases.",
+        "operationId": "delete_location_by_alias_api_v1_locations__alias__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "alias",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Alias"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -79,6 +130,11 @@
         "summary": "Departures",
         "description": "Get the next departures from a saved location's stop.",
         "operationId": "departures_api_v1_departures__alias__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "alias",
@@ -138,6 +194,11 @@
         "summary": "Weather",
         "description": "Get the current weather at a saved location.",
         "operationId": "weather_api_v1_weather__alias__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "alias",
@@ -181,6 +242,11 @@
         "summary": "Briefing",
         "description": "Get departures and weather for a saved location.",
         "operationId": "briefing_api_v1_briefing__alias__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "parameters": [
           {
             "name": "alias",
@@ -508,6 +574,13 @@
         ],
         "title": "Weather",
         "description": "Current weather at a location."
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "The AUTH_TOKEN value from the server's .env file.",
+        "scheme": "bearer"
       }
     }
   }

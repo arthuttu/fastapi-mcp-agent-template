@@ -34,6 +34,15 @@ DEPARTURES_URL: Final[str] = "/api/v1/departures/"
 BRIEFING_URL: Final[str] = "/api/v1/briefing/"
 
 
+TEST_AUTH_TOKEN: Final[str] = "test-api-token"
+
+
+@pytest.fixture(autouse=True)
+def auth_token_for_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """create_app reads settings.auth_token, so every test app gets the test token."""
+    monkeypatch.setattr(settings, "auth_token", TEST_AUTH_TOKEN)
+
+
 @pytest_asyncio.fixture(name="client")
 async def client_impl(
     migrated_database_url: str, clean_db: None
@@ -58,8 +67,12 @@ async def client_impl(
     await started.wait()
     try:
         transport = httpx.ASGITransport(app=app)
+        # Requests carry the test token, so the REST routes accept them. Auth-specific tests
+        # build their own clients without it.
         async with httpx.AsyncClient(
-            transport=transport, base_url="http://test"
+            transport=transport,
+            base_url="http://test",
+            headers={"Authorization": f"Bearer {TEST_AUTH_TOKEN}"},
         ) as client:
             yield client
     finally:
@@ -68,11 +81,46 @@ async def client_impl(
 
 
 @pytest.mark.asyncio
+async def test_health_reports_ok_without_checking_dependencies(
+    client: httpx.AsyncClient,
+) -> None:
+    """The container healthcheck depends on this. It must not touch the database or upstreams."""
+    resp = await client.get("/health")
+    assert resp.status_code == HTTPStatus.OK
+    assert resp.json() == {"status": "ok"}
+
+
+@pytest.mark.asyncio
 async def test_create_then_list_locations(client: httpx.AsyncClient) -> None:
     created = await client.post(LOCATIONS_URL, json=HOME)
     assert created.status_code == HTTPStatus.CREATED
     assert created.json()["alias"] == "home"
 
+    listed = await client.get(LOCATIONS_URL)
+    assert [loc["alias"] for loc in listed.json()] == ["home"]
+
+
+@pytest.mark.asyncio
+async def test_delete_removes_saved_location(client: httpx.AsyncClient) -> None:
+    await client.post(LOCATIONS_URL, json=HOME)
+
+    resp = await client.delete(f"{LOCATIONS_URL}/home")
+
+    assert resp.status_code == HTTPStatus.NO_CONTENT
+    listed = await client.get(LOCATIONS_URL)
+    assert listed.json() == []
+
+
+@pytest.mark.asyncio
+async def test_delete_unknown_alias_returns_404_listing_known_aliases(
+    client: httpx.AsyncClient,
+) -> None:
+    await client.post(LOCATIONS_URL, json=HOME)
+
+    resp = await client.delete(f"{LOCATIONS_URL}/work")
+
+    assert resp.status_code == HTTPStatus.NOT_FOUND
+    assert "home" in resp.json()["detail"]
     listed = await client.get(LOCATIONS_URL)
     assert [loc["alias"] for loc in listed.json()] == ["home"]
 

@@ -279,6 +279,61 @@ wheels = [
 ]
 
 [[package]]
+name = "commute-briefing-agent"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "alembic" },
+    { name = "cachetools" },
+    { name = "fastapi", extra = ["standard"] },
+    { name = "greenlet" },
+    { name = "httpx" },
+    { name = "mcp", extra = ["cli"] },
+    { name = "psycopg", extra = ["binary"] },
+    { name = "pydantic-ai", extra = ["groq"] },
+    { name = "pydantic-settings" },
+    { name = "sqlmodel" },
+    { name = "tenacity" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+    { name = "respx" },
+    { name = "ruff" },
+    { name = "testcontainers" },
+    { name = "ty" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "alembic", specifier = ">=1.20.1" },
+    { name = "cachetools", specifier = ">=8.0.5" },
+    { name = "fastapi", extras = ["standard"], specifier = ">=0.168.0" },
+    { name = "greenlet", specifier = ">=3.5.6" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "mcp", extras = ["cli"], specifier = ">=2.3.0" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
+    { name = "pydantic-ai", extras = ["groq"], specifier = ">=2.0.0" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "sqlmodel", specifier = ">=0.0.50" },
+    { name = "tenacity", specifier = ">=8.2.3,<9.2.0" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "pytest-asyncio", specifier = ">=1.5.0" },
+    { name = "pytest-cov", specifier = ">=7.1.0" },
+    { name = "respx", specifier = ">=0.23.1" },
+    { name = "ruff", specifier = ">=0.17.8" },
+    { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
+    { name = "ty", specifier = ">=1.5.0" },
+]
+
+[[package]]
 name = "coverage"
 version = "7.18.0"
 source = { registry = "https://pypi.org/simple" }
@@ -527,61 +582,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/b4/20/0d650e79b1f8f19f33ab26cc761dc4dbb8543008ea4ff2da34a48b456eaa/fastapi_cloud_cli-0.29.2.tar.gz", hash = "sha256:4d1faf158d7d6d04b9e8a8b1a8246216f10a9aa134499d52453bbd8d8ed71718", size = 131147, upload-time = "2026-12-11T13:37:23.83Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b9/4a/4ce10a969cba21fd0223a646f25e90f20a8b095d450bf8cc2f8d5c4b1481/fastapi_cloud_cli-0.29.2-py3-none-any.whl", hash = "sha256:4b60306832bc3dbdbacba1682f9f3ea586c9c8c8883d9160614ddd0a230be768", size = 110185, upload-time = "2026-12-11T13:37:22.891Z" },
-]
-
-[[package]]
-name = "fastapi-mcp-agent-template"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "alembic" },
-    { name = "cachetools" },
-    { name = "fastapi", extra = ["standard"] },
-    { name = "greenlet" },
-    { name = "httpx" },
-    { name = "mcp", extra = ["cli"] },
-    { name = "psycopg", extra = ["binary"] },
-    { name = "pydantic-ai", extra = ["groq"] },
-    { name = "pydantic-settings" },
-    { name = "sqlmodel" },
-    { name = "tenacity" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "pytest-cov" },
-    { name = "respx" },
-    { name = "ruff" },
-    { name = "testcontainers" },
-    { name = "ty" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "alembic", specifier = ">=1.20.1" },
-    { name = "cachetools", specifier = ">=8.0.5" },
-    { name = "fastapi", extras = ["standard"], specifier = ">=0.168.0" },
-    { name = "greenlet", specifier = ">=3.5.6" },
-    { name = "httpx", specifier = ">=0.29.0" },
-    { name = "mcp", extras = ["cli"], specifier = ">=2.3.0" },
-    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.10" },
-    { name = "pydantic-ai", extras = ["groq"], specifier = ">=2.0.0" },
-    { name = "pydantic-settings", specifier = ">=2.16.4" },
-    { name = "sqlmodel", specifier = ">=0.0.50" },
-    { name = "tenacity", specifier = ">=8.2.3,<9.2.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=9.2.0" },
-    { name = "pytest-asyncio", specifier = ">=1.5.0" },
-    { name = "pytest-cov", specifier = ">=7.1.0" },
-    { name = "respx", specifier = ">=0.23.1" },
-    { name = "ruff", specifier = ">=0.17.8" },
-    { name = "testcontainers", extras = ["postgres"], specifier = ">=4.15.0" },
-    { name = "ty", specifier = ">=1.5.0" },
 ]
 
 [[package]]

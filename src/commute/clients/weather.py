@@ -80,7 +80,7 @@ def create_weather_client() -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.0))
 
 
-async def main() -> None:
+async def main() -> None:  # pragma: no cover - manual CLI helper, run via __main__
     import argparse
 
     parser = argparse.ArgumentParser(

@@ -99,7 +99,7 @@ def create_digitransit_client() -> httpx.AsyncClient:
     )
 
 
-async def main() -> None:
+async def main() -> None:  # pragma: no cover - manual CLI helper, run via __main__
     import argparse
 
     parser = argparse.ArgumentParser(
@@ -113,7 +113,7 @@ async def main() -> None:
     parser.add_argument(
         "--departures",
         type=int,
-        choices=range(1, 6),
+        choices=range(1, 11),
         default=5,
         help="Number of departures to fetch (default=5)",
     )

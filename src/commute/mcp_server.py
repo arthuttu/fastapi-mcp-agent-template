@@ -15,7 +15,7 @@ from pydantic import Field
 from commute import services
 from commute.api.schemas import LocationResponse
 from commute.domain.models import Departure, Weather
-from commute.errors import UpstreamError
+from commute.errors import StopNotFound, UpstreamError
 from commute.resources import AppResources
 from commute.services import LocationNotFound
 
@@ -29,7 +29,7 @@ def timeit[**P, R](func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]
     """Log the duration of each tool call, including the place alias when there is one."""
 
     @functools.wraps(func)
-    async def wrapper(*args, **kwargs):  # -> Any:
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         alias = kwargs.get("place_alias", "-")
         # Log the start too, so the order of concurrent or repeated calls is visible.
         logger.info("%s for %s started", wrapper.__name__, alias)
@@ -94,7 +94,7 @@ def create_mcp_server(get_resources: Callable[[], AppResources]) -> MCPServer:
                 return await services.get_departures(
                     session, resources.digitransit_client, place_alias, count
                 )
-        except (LocationNotFound, UpstreamError) as exc:
+        except (LocationNotFound, StopNotFound, UpstreamError) as exc:
             # ToolError keeps the message, which lists the valid aliases, visible to the LLM.
             raise ToolError(str(exc)) from exc
 

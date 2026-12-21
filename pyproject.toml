@@ -1,11 +1,8 @@
 [project]
-name = "fastapi-mcp-agent-template"
+name = "commute-briefing-agent"
 version = "0.1.0"
-description = "Simple commute app for practicing MCP and LLM integration to FastAPI app,"
+description = "Commute briefing service: live HSL departures and weather, exposed through FastAPI REST and MCP."
 readme = "README.md"
-authors = [
-    { name = "Arto Huttunen", email = "arto.e.huttunen@gmail.com" }
-]
 requires-python = ">=3.15.3"
 dependencies = [
     "alembic>=1.20.1",
@@ -26,6 +23,16 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 asyncio_default_fixture_loop_scope = "function"
 
+[tool.coverage.run]
+source = ["commute"]
+branch = true
+
+[tool.coverage.report]
+# __main__ guards are manual-run entry points, not library code, so they are not counted.
+exclude_also = ['if __name__ == "__main__":']
+show_missing = true
+skip_covered = false
+
 [tool.uv.build-backend]
 module-name = "commute"
 
@@ -35,6 +42,10 @@ extend-select = [
     "FAST002",
     "FAST003",
 ]
+
+[tool.ty.src]
+# Load tests have their own environment (tests/load/pyproject.toml), where locust is installed.
+exclude = ["tests/load"]
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]

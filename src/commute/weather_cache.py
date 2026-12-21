@@ -1,3 +1,4 @@
+import inspect
 from collections.abc import Callable, Coroutine
 from functools import wraps
 from typing import Any
@@ -23,15 +24,20 @@ def weather_cache[**P](
     This is accepted for this demo; it is single-process and not meant for production.
     """
 
-    def create_key(args: tuple[Any, ...]) -> str:
-        """Create a hashasble key from longitude and latitude.
-        Use only the latitude and longitude as the key (rounded), ignoring the client argument.
+    signature = inspect.signature(func)
+
+    def create_key(args: tuple[Any, ...], kwargs: dict[str, Any]) -> str:
+        """Create a hashable key from the latitude and longitude (rounded).
+
+        Arguments are bound by name, so positional and keyword calls share one entry.
+        The client argument is ignored.
         """
-        return f"{round(args[1], 2)}_{round(args[2], 2)}"
+        bound = signature.bind(*args, **kwargs)
+        return f"{round(bound.arguments['lat'], 2)}_{round(bound.arguments['lon'], 2)}"
 
     @wraps(func)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> Weather:
-        key = create_key(args)
+        key = create_key(args, kwargs)
         weather = _cache.get(key)
         if weather is not None:
             return weather

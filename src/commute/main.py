@@ -6,9 +6,8 @@ import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
-from starlette.status import HTTP_404_NOT_FOUND, HTTP_502_BAD_GATEWAY
 
 from commute.api.routes import router
 from commute.auth import BearerAuthMiddleware
@@ -26,6 +25,14 @@ logger = logging.getLogger(__name__)
 def create_app(database_url: str | None = None) -> FastAPI:
     """Build the app. Pass database_url to override the configured database (tests)."""
     url = database_url or settings.database_url
+    if settings.auth_required and not settings.auth_token:
+        raise RuntimeError(
+            "AUTH_REQUIRED is true but AUTH_TOKEN is not set. Set AUTH_TOKEN before starting the API."
+        )
+    if not settings.auth_token:
+        logger.warning(
+            "AUTH_TOKEN is not set: the REST API and /mcp accept unauthenticated requests."
+        )
 
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI) -> AsyncGenerator[None]:
@@ -36,6 +43,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 yield
 
     fastapi_app = FastAPI(title="Commute Briefing", lifespan=lifespan)
+    # Read per request by the REST dependency. None means open (local development).
+    fastapi_app.state.auth_token = settings.auth_token
 
     @fastapi_app.middleware("http")
     async def log_requests(request: Request, call_next):
@@ -72,12 +81,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     # streamable_http_path="/" makes the endpoint /mcp and avoids /mcp/mcp.
     mcp = create_mcp_server(lambda: fastapi_app.state.resources)
     mcp_app = mcp.streamable_http_app(streamable_http_path="/")
-    if settings.mcp_auth_token:
-        mcp_app = BearerAuthMiddleware(mcp_app, settings.mcp_auth_token)
-    else:
-        logger.warning(
-            "MCP_AUTH_TOKEN is not set: /mcp accepts unauthenticated requests."
-        )
+    if settings.auth_token:
+        mcp_app = BearerAuthMiddleware(mcp_app, settings.auth_token)
     fastapi_app.mount("/mcp", mcp_app)
 
     @fastapi_app.exception_handler(LocationNotFound)
@@ -85,13 +90,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
         _: Request, exc: LocationNotFound
     ) -> JSONResponse:
         return JSONResponse(
-            status_code=HTTP_404_NOT_FOUND, content={"detail": str(exc)}
+            status_code=status.HTTP_404_NOT_FOUND, content={"detail": str(exc)}
         )
 
     @fastapi_app.exception_handler(StopNotFound)
     async def stop_not_found_handler(_: Request, exc: StopNotFound) -> JSONResponse:
         return JSONResponse(
-            status_code=HTTP_404_NOT_FOUND, content={"detail": str(exc)}
+            status_code=status.HTTP_404_NOT_FOUND, content={"detail": str(exc)}
         )
 
     # Covers UpstreamUnavailable, UpstreamAuthError and UpstreamBadResponse.
@@ -99,7 +104,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @fastapi_app.exception_handler(UpstreamError)
     async def upstream_error_handler(_: Request, exc: UpstreamError) -> JSONResponse:
         return JSONResponse(
-            status_code=HTTP_502_BAD_GATEWAY, content={"detail": str(exc)}
+            status_code=status.HTTP_502_BAD_GATEWAY, content={"detail": str(exc)}
         )
 
     return fastapi_app

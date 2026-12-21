@@ -124,6 +124,20 @@ async def test_graphql_errors_raise_bad_response(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "body",
+    [["not", "an", "object"], "plain text", None],
+    ids=["list", "string", "null"],
+)
+async def test_non_object_response_raises_bad_response(
+    respx_mock: respx.MockRouter, async_client: httpx.AsyncClient, body: Any
+) -> None:
+    _mock_body(respx_mock, body)
+    with pytest.raises(UpstreamBadResponse):
+        await fetch_departures(async_client, STOP_ID)
+
+
+@pytest.mark.asyncio
 async def test_missing_data_object_raises_bad_response(
     respx_mock: respx.MockRouter, async_client: httpx.AsyncClient
 ) -> None:

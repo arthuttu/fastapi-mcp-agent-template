@@ -1,4 +1,4 @@
-"""One centralized plan to define the timezone"""
+"""The app's time zone. HSL and Open-Meteo times are shown in Helsinki time."""
 
 from zoneinfo import ZoneInfo
 

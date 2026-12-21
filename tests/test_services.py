@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 from unittest.mock import AsyncMock
 
@@ -6,8 +7,10 @@ import pytest
 import pytest_asyncio
 
 from commute import services
+from commute.domain.models import Departure, Weather
 from commute.errors import UpstreamUnavailable
 from commute.services import LocationNotFound
+from commute.timezones import HELSINKI
 
 
 @pytest_asyncio.fixture(name="home")
@@ -66,13 +69,23 @@ async def test_delete_unknown_location_raises_location_not_found(session) -> Non
 
 @pytest.mark.asyncio
 async def test_get_departures_uses_saved_stop_id(session, home, monkeypatch) -> None:
-    fake = AsyncMock(return_value=[])
+    expected = [
+        Departure(
+            line="15",
+            headsign="Itäkeskus (M) via Pitäjänmäki",
+            scheduled=datetime(2026, 12, 14, 12, 58, tzinfo=HELSINKI),
+            realtime=datetime(2026, 12, 14, 12, 58, 13, tzinfo=HELSINKI),
+            delay_s=13,
+            realtime_confirmed=True,
+        )
+    ]
+    fake = AsyncMock(return_value=expected)
     monkeypatch.setattr(services, "fetch_departures", fake)
 
     async with httpx.AsyncClient() as client:
         result = await services.get_departures(session, client, home, count=3)
 
-    assert len(result) == 0
+    assert result == expected
     fake.assert_awaited_once_with(client, "HSL:1", 3)
 
 
@@ -89,9 +102,8 @@ async def test_briefing_propagates_upstream_error(session, home, monkeypatch) ->
     monkeypatch.setattr(
         services, "fetch_departures", AsyncMock(side_effect=UpstreamUnavailable("down"))
     )
-    monkeypatch.setattr(
-        services, "fetch_weather", AsyncMock(return_value=...)
-    )  # a Weather instance
+    weather = Weather(temp_c=-3.0, precip_mm=0.0, wind_ms=2.0, description="clear sky")
+    monkeypatch.setattr(services, "fetch_weather", AsyncMock(return_value=weather))
     async with httpx.AsyncClient() as client:
         with pytest.raises(UpstreamUnavailable):
             await services.get_briefing(session, client, client, home)

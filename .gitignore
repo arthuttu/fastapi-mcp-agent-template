@@ -227,3 +227,6 @@ database.db
 
 #graphify
 graphify-out/
+
+.clinerules/
+.vscode/

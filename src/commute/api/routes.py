@@ -1,15 +1,16 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, status
 from httpx import AsyncClient
 from sqlmodel.ext.asyncio.session import AsyncSession
-from starlette.status import HTTP_201_CREATED
 
 from commute.api.deps import get_digitransit_client, get_weather_client
 from commute.api.schemas import LocationRequest, LocationResponse
+from commute.auth import require_api_token
 from commute.db.db import get_session
 from commute.domain.models import Briefing, Departure, Weather
 from commute.services import (
+    delete_location,
     get_briefing,
     get_departures,
     get_weather,
@@ -17,7 +18,12 @@ from commute.services import (
     save_location,
 )
 
-router = APIRouter(prefix="/api/v1", tags=["Commute Briefing"])
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["Commute Briefing"],
+    # Every REST route requires the token. /health and /docs live on the app, so stay open.
+    dependencies=[Depends(require_api_token)],
+)
 
 # Annotated aliases keep the Depends() out of defaults (avoids ruff B008).
 AsyncSessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -26,7 +32,7 @@ WeatherClientDep = Annotated[AsyncClient, Depends(get_weather_client)]
 
 
 @router.post(
-    "/locations", status_code=HTTP_201_CREATED, response_model=LocationResponse
+    "/locations", status_code=status.HTTP_201_CREATED, response_model=LocationResponse
 )
 async def create_location(
     body: LocationRequest, session: AsyncSessionDep
@@ -44,6 +50,12 @@ async def read_locations(session: AsyncSessionDep) -> list[LocationResponse]:
     return [
         LocationResponse.model_validate(loc) for loc in await list_locations(session)
     ]
+
+
+@router.delete("/locations/{alias}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_location_by_alias(alias: str, session: AsyncSessionDep) -> None:
+    """Delete a saved location. An unknown alias returns 404 and lists the known aliases."""
+    await delete_location(session, alias)
 
 
 @router.get("/departures/{alias}", response_model=list[Departure])

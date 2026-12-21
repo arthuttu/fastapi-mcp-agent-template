@@ -129,3 +129,18 @@ async def test_second_call_within_ttl_is_served_from_cache(
     second = await fetch_weather(async_client, 60.2139, 24.8105)
     assert first == second
     assert route.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_keyword_and_positional_calls_share_one_cache_entry(
+    respx_mock: respx.MockRouter,
+    async_client: httpx.AsyncClient,
+    open_meteo_response: dict[str, Any],
+) -> None:
+    """The cache key must not depend on how the caller passed lat and lon."""
+    route = respx_mock.get(URL).mock(
+        return_value=httpx.Response(HTTPStatus.OK, json=open_meteo_response)
+    )
+    await fetch_weather(async_client, 60.2139, 24.8105)
+    await fetch_weather(async_client, lat=60.2139, lon=24.8105)
+    assert route.call_count == 1

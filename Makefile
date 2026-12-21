@@ -1,4 +1,4 @@
-.PHONY: help sync test coverage lint format format-check gen-openapi typecheck check build run-departures run-weather run-commute-server run-agent db-up db-down db-migrate db-revision db-downgrade clean
+.PHONY: help sync test load-test coverage lint format format-check gen-openapi typecheck check build run-departures run-weather run-server run-agent db-up db-down db-migrate db-revision db-downgrade clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -8,6 +8,9 @@ sync: ## Install dependencies
 
 test: ## Run tests
 	uv run pytest
+
+load-test: ## Load test the locations API (needs a running server: make run-server)
+	uv run --env-file .env --project tests/load locust -f tests/load/locustfile.py --headless -u 1 -r 1 -t 60s --host http://localhost:8000
 
 coverage: ## Run tests with coverage report
 	uv run pytest --cov=commute --cov-report=term-missing

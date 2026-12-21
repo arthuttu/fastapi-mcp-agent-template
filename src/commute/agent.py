@@ -2,7 +2,6 @@ import asyncio
 import logging
 import time
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from pydantic_ai import Agent, AgentRunResult
 from pydantic_ai.mcp import MCPToolset
@@ -10,9 +9,9 @@ from pydantic_ai.models import Model
 from pydantic_ai.usage import UsageLimits
 
 from commute.config import settings
+from commute.timezones import HELSINKI
 
 DEFAULT_MCP_URL = "http://localhost:8000/mcp/"
-HELSINKI = ZoneInfo("Europe/Helsinki")
 
 logger = logging.getLogger(__name__)
 
@@ -49,12 +48,12 @@ async def run_capped[DepsT](
 
 def create_agent(
     model: str | Model = settings.model, mcp_url: str = DEFAULT_MCP_URL
-) -> Agent:
+) -> Agent[None, str]:
     """Build the agent. Tests pass their own model, so no API key is needed to import this."""
     # Send the bearer token only when one is configured. Local dev runs without auth.
     headers = (
-        {"Authorization": f"Bearer {settings.mcp_auth_token}"}
-        if settings.mcp_auth_token
+        {"Authorization": f"Bearer {settings.auth_token}"}
+        if settings.auth_token
         else None
     )
     toolset = MCPToolset(
@@ -88,7 +87,7 @@ def create_agent(
     return agent
 
 
-async def _main() -> None:
+async def _main() -> None:  # pragma: no cover - manual CLI helper, run via __main__
     agent = create_agent()
     async with agent:
         result = await run_capped(

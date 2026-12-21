@@ -21,10 +21,6 @@ from tenacity import stop_after_attempt
 from testcontainers.community.postgres import PostgresContainer
 
 from commute.clients.upstream import request_json
-from commute.db.db import create_engine
-from commute.weather_cache import _cache as weather_cache_store
-
-PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
 
 # commute.config builds Settings() at import time, and both values are required.
 # setdefault keeps real values from the environment or .env if they are present.
@@ -32,8 +28,23 @@ os.environ.setdefault("DIGITRANSIT_API_KEY", "test-key")
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+psycopg://placeholder@localhost:5432/placeholder"
 )
+from commute.config import settings
+from commute.db.db import create_engine
+from commute.weather_cache import _cache as weather_cache_store
+
+PROJECT_ROOT: Final[Path] = Path(__file__).resolve().parents[1]
 
 FIXTURES_DIR: Final[Path] = Path(__file__).parent / "fixtures"
+
+
+# A fixed token for every test, so results never depend on the developer's .env.
+TEST_AUTH_TOKEN: Final[str] = "test-auth-token"
+
+
+@pytest.fixture(autouse=True)
+def set_auth_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give every test app the same token, and restore the setting afterwards."""
+    monkeypatch.setattr(settings, "auth_token", TEST_AUTH_TOKEN)
 
 
 @pytest.fixture(autouse=True)
@@ -132,8 +143,6 @@ def migrated_database_url_impl(database_url: str) -> str:
     is the one production gets. Alembic's env.py reads settings.database_url, so it
     is pointed at the test database for this run and restored afterwards.
     """
-    from commute.config import settings
-
     previous = settings.database_url
     object.__setattr__(settings, "database_url", database_url)
     try:

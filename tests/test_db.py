@@ -57,3 +57,18 @@ async def test_committed_row_is_hidden_from_other_connections(
     async with engine.connect() as connection:
         rows = (await connection.execute(select(Location.alias))).all()
     assert rows == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "lat, lon",
+    [(90.5, 24.8), (-90.5, 24.8), (60.2, 180.5)],
+    ids=["lat-above-90", "lat-below-minus-90", "lon-above-180"],
+)
+async def test_out_of_range_coordinates_are_rejected_by_the_database(
+    session, lat: float, lon: float
+) -> None:
+    """Range checks live in PostgreSQL too, so a writer that skips the API cannot store bad data."""
+    session.add(Location(alias="home", lat=lat, lon=lon, stop_id="HSL:1"))
+    with pytest.raises(IntegrityError):
+        await session.commit()
